@@ -1,0 +1,103 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pocket Hub · AI 控制中心</title>
+<style>
+*{box-sizing:border-box}body{background:#101416;color:#f3f6f6;font:15px/1.6 system-ui;margin:auto;padding:26px 18px 60px;max-width:580px}
+header,nav,footer{display:flex;align-items:center;gap:10px;justify-content:space-between}
+strong{letter-spacing:1px}i{display:inline-block;background:#a1f4cf;color:#11211f;border-radius:10px;padding:3px 9px;margin-right:8px;font:bold 20px system-ui}
+h1{font-size:29px;margin:30px 0 14px}section,article{background:#1b2226;border:1px solid #303a3f;border-radius:19px;padding:17px;margin:12px 0}
+textarea,input,button,select{font:inherit;border:0;border-radius:12px;color:inherit;padding:10px 14px;background:#303a40}
+textarea,input{width:100%;resize:vertical;background:#111719;margin-bottom:10px}textarea{min-height:102px}
+button,select{cursor:pointer}button:disabled{opacity:.5}b,small{color:#9ce9c9;font-size:13px}small{color:#abb9c1}button.primary{background:#a1f4cf;color:#11211f;font-weight:700}
+nav{margin:28px 0 10px}nav select{font-size:13px}summary{cursor:pointer;overflow-wrap:anywhere;padding-top:9px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.75 system-ui;color:#cdd8de;border-top:1px solid #384247;padding-top:12px}
+#err{color:#ffbb91}article button{padding:6px 14px;margin-top:12px}#mode{font-size:13px}
+</style>
+<header><strong><i>⌁</i>Pocket Hub</strong><button id="mode">连接电脑</button></header>
+<h1>AI 控制中心</h1>
+<section id="pair"><input id="key" type="password" placeholder="电脑端显示的连接码" autocomplete="off"><button id="link" class="primary">连接</button></section>
+<div id="err" role="alert"></div>
+<main hidden id="home">
+<small id="hint"></small>
+<section><textarea id="task" maxlength="4000" placeholder="想让 AI 做什么？"></textarea>
+<footer><select id="engine" aria-label="选择工具"></select><button class="primary" id="send">发送任务 ↑</button></footer></section>
+<nav><strong id="count"></strong><select id="filter" aria-label="筛选"><option>全部</option><option>运行中</option><option>已完成</option><option>失败</option><option>已停止</option><option>超时</option></select></nav>
+<div id="list"></div></main>
+<script>
+const $=id=>document.getElementById(id)
+const demo=!location.protocol.startsWith('http')
+let key='',jobs=[],last='',busy=false
+function render(){
+ const list=$('list'),expanded=[...list.querySelectorAll('details[open]')].map(d=>d.id)
+ const shown=jobs.filter(j=>$('filter').value==='全部'||j.state===$('filter').value)
+ $('count').textContent='任务记录 · '+shown.length
+ list.replaceChildren()
+ if(!shown.length)list.textContent='这里还没有任务'
+ for(const j of shown){
+  const card=document.createElement('article')
+  card.innerHTML='<footer><b></b><small></small></footer><details><summary></summary><pre></pre></details>'
+  const d=card.querySelector('details')
+  d.id=j.id;d.open=expanded.includes(j.id)
+  card.querySelector('b').textContent=j.engine
+  card.querySelector('small').textContent=j.state
+  d.querySelector('summary').textContent=j.prompt
+  d.querySelector('pre').textContent=j.answer||j.state
+  if(j.state==='运行中'){
+   const stop=document.createElement('button')
+   stop.textContent='停止'
+   stop.onclick=async()=>{
+    if(demo){j.state='已停止';render();return}
+    try{await api('/stop/'+j.id,{});await sync()}catch(e){$('err').textContent=e.message}
+   }
+   card.append(stop)
+  }
+  list.append(card)
+ }
+}
+async function api(url,data){
+ const r=await fetch(url,{method:data?'POST':'GET',headers:{Authorization:'Bearer '+key},body:JSON.stringify(data)})
+ if(!r.ok)throw Error(r.status===401?'连接码无效':r.status===429?'已有三个任务在运行':'请求失败 '+r.status)
+ return r.json()
+}
+function show(data){
+ $('pair').hidden=true;$('home').hidden=false
+ $('mode').textContent=demo?'演示 · 重置':'断开连接'
+ $('hint').textContent=demo?'离线演示 · 仅模拟任务，不会调用 AI':'●  已连接电脑 · 单次任务'
+ const json=JSON.stringify(data)
+ if(last===json)return
+ last=json
+ const prev=$('engine').value
+ $('engine').replaceChildren(...data.engines.map(e=>new Option(e,e)))
+ if(data.engines.includes(prev))$('engine').value=prev
+ jobs=data.jobs;render()
+}
+async function sync(){
+ if(busy||!key)return
+ busy=true
+ try{show(await api('/jobs'));$('err').textContent=''}
+ catch(e){$('err').textContent=e.message;$('hint').textContent='连接中断，正在重试'}
+ finally{busy=false}
+}
+$('mode').onclick=()=>location.reload()
+$('filter').onchange=render
+$('link').onclick=()=>{key=$('key').value.trim();sync()}
+$('send').onclick=async()=>{
+ const prompt=$('task').value.trim(),engine=$('engine').value
+ if(!prompt)return $('task').focus()
+ $('send').disabled=true
+ try{
+  $('filter').value='全部'
+  if(demo){
+   const j={id:String(Date.now()),engine,prompt,state:'运行中'}
+   jobs.unshift(j);render()
+   setTimeout(()=>{if(j.state==='运行中'){j.state='已完成';j.answer='模拟回执 · '+engine+' 已收到任务。连接电脑后这里显示真实回复。';render()}},4000)
+  }else{await api('/jobs',{engine,prompt});await sync()}
+  $('task').value=''
+ }catch(e){$('err').textContent=e.message}
+ finally{$('send').disabled=false}
+}
+if(demo)show({engines:['Codex','Ollama'],jobs:[
+ {id:'a',engine:'Codex',prompt:'梳理项目目录，找出安卓应用入口',state:'已完成',answer:'示例结果 · MainActivity.java 负责加载控制台，server.mjs 负责任务管理。'},
+ {id:'b',engine:'Ollama',prompt:'为新版本写一句发布说明',state:'已完成',answer:'示例结果 · 在手机上选择 AI，随时查看任务进度。'}]})
+else setInterval(sync,2500)
+</script></html>
