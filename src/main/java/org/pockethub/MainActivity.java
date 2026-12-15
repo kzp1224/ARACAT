@@ -17,7 +17,7 @@ public class MainActivity extends Activity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(48,100,48,40);
         TextView title=new TextView(this);
-        title.setText("Pocket Hub\n连接自己的电脑");
+        title.setText("AUPAAT\n连接自己的电脑");
         title.setTextSize(26);
         panel.addView(title);
         EditText entry=new EditText(this);

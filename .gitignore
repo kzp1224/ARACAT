@@ -1,4 +1,5 @@
 # Logs
+.aupaat/
 logs
 *.log
 npm-debug.log*

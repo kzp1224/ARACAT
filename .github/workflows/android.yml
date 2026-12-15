@@ -11,6 +11,9 @@ jobs:
         with:
           node-version: 24
       - run: node test.mjs
+      - run: node permissions.test.mjs
+      - run: node sessions.test.mjs
+      - run: node native-approvals.test.mjs
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -21,6 +24,6 @@ jobs:
       - run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: PocketHub-debug
+          name: AUPAAT-debug
           path: build/outputs/apk/debug/*.apk
           if-no-files-found: error
