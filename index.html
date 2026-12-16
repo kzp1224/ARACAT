@@ -50,7 +50,7 @@ body.preview{max-width:390px}
 <form id="pair"><h1>连接电脑</h1><input id="key" type="password" placeholder="输入连接码" autocomplete="off" required><button id="link" class="primary">连接</button></form>
 <main hidden id="home">
 <nav><strong id="title">新对话</strong><button id="refresh" hidden>同步电脑</button></nav>
-<small id="folder"></small>
+<small id="folder"></small><button id="files">文件 ↓</button>
 <div id="timeline">
 <button id="older" hidden>加载更早的消息</button>
 <div id="empty"><h1>想一起做点什么？</h1><small>从新对话开始，或接着电脑上的聊天继续。</small><button id="resume">接续电脑 Codex 会话</button></div>
@@ -168,6 +168,28 @@ function el(tag,cls,text){
  node.className=cls
  node.textContent=text||''
  return node
+}
+const filePicker=document.createElement('dialog')
+document.body.append(filePicker)
+$('files').onclick=async()=>{
+ filePicker.replaceChildren()
+ const close=el('button','','关闭');close.onclick=()=>filePicker.close();filePicker.append(close,el('p','','项目生成的文件 · 点击保存到手机'))
+ filePicker.showModal()
+ try{
+   if(demo)throw Error('连接电脑后可下载生成的文件')
+   const {files}=await api('/files')
+   if(!files.length)filePicker.append(el('p','','暂无文件。请让智能体将文档保存到项目 outputs 文件夹后重新打开。'))
+   for(const f of files){
+     const button=el('button','row',f.name+' · '+Math.ceil(f.size/1024)+' KB')
+     button.onclick=async()=>{
+       button.disabled=true
+       try{const {url}=await api('/files/ticket',{id:f.id});const a=document.createElement('a');a.href=url;a.download=f.name;document.body.append(a);a.click();a.remove()}
+       catch(e){$('err').textContent=e.message}
+       finally{button.disabled=false}
+     }
+     filePicker.append(button)
+   }
+ }catch(e){filePicker.append(el('p','',e.message))}
 }
 function bubble(text){
  const div=el('div','reply')

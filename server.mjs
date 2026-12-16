@@ -9,6 +9,7 @@ import {homedir} from 'node:os'
 import {executeCodex,codexRequest} from './codex.mjs'
 import {createApprovalQueue} from './approvals.mjs'
 import {nativeApprovals} from './native-approvals.mjs'
+import {fileDownloads} from './files.mjs'
 
 const page=readFileSync(new URL('./index.html',import.meta.url))
 const iconPath='/src/main/res/mipmap-xxxhdpi/ic_launcher.png'
@@ -35,7 +36,8 @@ export async function execute(engine,prompt,signal,context){
   if(engine!=='Codex')throw Error('未知工具')
   return executeCodex(prompt,signal,context)
 }
-export function createHub(key,engines,run=execute,{timeoutMs=0,history=[],storeFile,desktopRequest=codexRequest,nativeKey,nativeTimeout}={}){
+export function createHub(key,engines,run=execute,{timeoutMs=0,history=[],storeFile,desktopRequest=codexRequest,nativeKey,nativeTimeout,outputDir=resolve(process.env.HUB_PROJECT||process.cwd(),'outputs')}={}){
+  const downloads=fileDownloads(outputDir)
   const db=conversations(storeFile,history,desktopRequest)
   const native=nativeApprovals(db,nativeKey,nativeTimeout)
   const {jobs,sessions,store,touch}=db
@@ -119,6 +121,8 @@ export function createHub(key,engines,run=execute,{timeoutMs=0,history=[],storeF
       try{return await native.receive(req,res,send)}catch{if(!res.headersSent)return send(400,{})}
       return
     }
+    const downloadPath=new URL(req.url,'http://localhost').pathname.match(/^\/downloads\/([a-f0-9]{48})$/)
+    if(req.method==='GET'&&downloadPath)return downloads.send(downloadPath[1],res)
     if(req.headers.authorization!=='Bearer '+key)return send(401,{})
     try{
       const {pathname:path,searchParams}=new URL(req.url,'http://localhost')
@@ -126,6 +130,7 @@ export function createHub(key,engines,run=execute,{timeoutMs=0,history=[],storeF
       const session=route&&sessions.find(s=>s.id===route[1])
       if(route&&!session)return send(404,{error:'找不到该会话'})
       if(req.method==='GET'){
+        if(path==='/files')return send(200,{files:await downloads.list()})
         if(path==='/jobs')return send(200,{engines,jobs:jobs.map(publicJob)})
         if(path==='/sessions'){
           const viewed=searchParams.get('view')
@@ -166,6 +171,7 @@ export function createHub(key,engines,run=execute,{timeoutMs=0,history=[],storeF
       req.setEncoding('utf8')
       for await(const part of req){body+=part;if(body.length>128000)return send(413,{error:'请求内容过大'})}
       const data=JSON.parse(body||'{}')
+      if(path==='/files/ticket')return send(200,await downloads.ticket(data.id))
       if(path==='/desktop'&&engines.includes('Codex')){
         if(typeof data.threadId!=='string')return send(400,{})
         return send(200,{session:await db.sync(data.threadId)})
