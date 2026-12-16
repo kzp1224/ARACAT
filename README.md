@@ -1,4 +1,4 @@
-# AUPAAT
+# AUPAAT Android using PC AI AGENT TOOL
 
 用户通过 AUPAAT 安卓应用操作电脑上的 AI 工具。浏览器入口仅用于开发和测试手机界面。项目不提供独立的 AUPAAT 桌面客户端。
 
