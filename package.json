@@ -1,0 +1,14 @@
+{
+  "name": "aracat",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test:deepseek": "node --test deepseek.test.mjs deepseek-files.test.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.18.3"
+  }
+}

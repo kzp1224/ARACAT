@@ -20,7 +20,7 @@ export function conversations(file,history,rpc){
       if(s.syncError!==e.message){s.syncError=e.message;touch(s)}
     })
   }
-  const make=(engine,title='新对话')=>({id:randomUUID(),engine,title,cwd:process.env.HUB_PROJECT||process.cwd(),updatedAt:now()})
+  const make=(engine,title='新对话',selectedModel)=>({id:randomUUID(),engine,title,...(selectedModel?{selectedModel}:{}),cwd:process.env.HUB_PROJECT||process.cwd(),updatedAt:now()})
   const current=s=>jobs.find(j=>j.sessionId===s.id&&(active(j)||j.desktopPending))
   const turns=s=>jobs.filter(j=>j.sessionId===s.id).reverse().sort((a,b)=>a.createdAt.localeCompare(b.createdAt))
   function touch(s){

@@ -77,6 +77,12 @@ for(const mode of ['allow','deny','unknown'])await withHub((e,p,s,c)=>executeCod
   assert.match(done.answer,mode==='allow'?/accept/:/decline/)
  }
 })
+await withHub((e,p,s,c)=>executeCodex(p,s,c,{bin:process.execPath,args:[fileURLToPath(new URL('./test/agent-fixture.mjs',import.meta.url)),'allow','gpt-test']}),async({api,until})=>{
+ await api('/jobs',{engine:'Codex',prompt:'selected model',model:'gpt-test'})
+ const j=await until(j=>j.state==='等待审批')
+ await api('/jobs/'+j.id+'/requests/'+j.requests[0].id,{action:'allow'})
+ await until(j=>j.state==='已完成')
+},{desktopRequest:async(method)=>({data:[{model:'gpt-test',displayName:'GPT Test'}]})})
 const form=approvalSpec('mcpServer/elicitation/request',{mode:'form',serverName:'test',message:'test',requestedSchema:{type:'object',properties:{confirm:{type:'boolean'}},required:['confirm']}})
 assert.equal(form.actions[0].needsInput,true)
 assert.equal(approvalResponse('mcpServer/elicitation/request',{mode:'form'},{action:'allow',values:{confirm:false}}).content.confirm,false)

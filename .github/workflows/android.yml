@@ -10,11 +10,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.28.5
+      - run: pnpm install --frozen-lockfile
       - run: node test.mjs
+      - run: node model-selection.test.mjs
       - run: node permissions.test.mjs
       - run: node sessions.test.mjs
       - run: node native-approvals.test.mjs
       - run: node files.test.mjs
+      - run: pnpm test:deepseek
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -25,6 +31,6 @@ jobs:
       - run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: AUPAAT-debug
+          name: ARACAT-debug
           path: build/outputs/apk/debug/*.apk
           if-no-files-found: error

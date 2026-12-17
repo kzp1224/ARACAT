@@ -28,6 +28,6 @@ export function codexRequest(method,params,{bin=process.env.CODEX_BIN||'codex',a
    else if(m.id===2&&m.result)finish(null,m.result)
    else if(m.method&&Object.hasOwn(m,'id'))send({id:m.id,error:{code:-32601,message:'此连接仅用于读取会话'}})
   })
-  send({id:1,method:'initialize',params:{clientInfo:{name:'aupaat',version:'0.2.0'},capabilities:{experimentalApi:true}}})
+  send({id:1,method:'initialize',params:{clientInfo:{name:'aracat',version:'0.2.0'},capabilities:{experimentalApi:true}}})
  })
 }

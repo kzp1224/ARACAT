@@ -53,7 +53,7 @@ export function approvalResponse(method,p,reply) {
   if(method==='item/permissions/requestApproval') return {permissions:reply.action==='allow'?p.permissions:{},scope:'turn'}
   if(method==='item/tool/requestUserInput') return {answers:Object.fromEntries((p.questions||[]).map(q=>[q.id,{answers:reply.action==='submit'?[reply.values[q.id]]:[]}]))}
   if(method==='mcpServer/elicitation/request') return {action:reply.action==='allow'?'accept':reply.action==='deny'?'decline':'cancel',...(reply.action==='allow'&&p.mode!=='url'?{content:reply.values}:{})}
-  if(method==='execCommandApproval'||method==='applyPatchApproval') return {decision:reply.action==='allow'?'approved':{denied:{rejection:'用户在 AUPAAT 中拒绝了本次申请'}}}
+  if(method==='execCommandApproval'||method==='applyPatchApproval') return {decision:reply.action==='allow'?'approved':{denied:{rejection:'用户在 ARACAT 中拒绝了本次申请'}}}
   return {decision:reply.action==='allow'?'accept':'decline'}
 }
 
@@ -136,7 +136,7 @@ export function executeCodex(prompt,signal,context,{spawnProcess=spawn,bin=proce
       if(msg.method && Object.hasOwn(msg,'id')) {
         const spec=approvalSpec(msg.method,msg.params||{},items)
         if(!spec) {
-          send({id:msg.id,error:{code:-32601,message:'AUPAAT 尚未支持该交互请求'}})
+          send({id:msg.id,error:{code:-32601,message:'ARACAT 尚未支持该交互请求'}})
           return finish(Error('智能体请求尚未适配 · '+msg.method+'，请在电脑端处理'))
         }
         spec.requestKey=String(msg.id)
@@ -183,17 +183,17 @@ export function executeCodex(prompt,signal,context,{spawnProcess=spawn,bin=proce
     signal.addEventListener('abort',abort,{once:true})
     if(signal.aborted){abort();return}
     ;(async()=>{
-      await request('initialize',{clientInfo:{name:'aupaat',version:'0.1.0'},capabilities:{experimentalApi:true,requiredHumanApproval:true}})
+      await request('initialize',{clientInfo:{name:'aracat',version:'0.1.0'},capabilities:{experimentalApi:true,requiredHumanApproval:true}})
       send({method:'initialized',params:{}})
       const prior=context.session?.threadId
       const result=prior
         ?await request('thread/resume',{threadId:prior,sandbox:'read-only',approvalPolicy:'on-request',approvalsReviewer:'user'})
-        :await request('thread/start',{cwd,ephemeral:false,sandbox:'read-only',approvalPolicy:'on-request',approvalsReviewer:'user'})
+        :await request('thread/start',{cwd,ephemeral:false,sandbox:'read-only',approvalPolicy:'on-request',approvalsReviewer:'user',...(context.model?{model:context.model}:{})})
       threadId=result.thread.id
       if(prior&&threadId!==prior)throw Error('电脑会话编号不一致，已停止发送')
       context.thread?.(result.thread)
       if(prior&&result.thread.turns?.some(t=>t.status==='inProgress'))throw Error('电脑端会话仍在执行，请先在电脑端停止或等待完成再接续')
-      const turn=await request('turn/start',{threadId,input:[{type:'text',text:prompt}],approvalPolicy:'on-request',approvalsReviewer:'user'})
+      const turn=await request('turn/start',{threadId,input:[{type:'text',text:prompt}],approvalPolicy:'on-request',approvalsReviewer:'user',...(context.model?{model:context.model}:{})})
       turnId=turn.turn.id
       context.turn?.(turnId)
       context.controls?.({steer:async text=>{

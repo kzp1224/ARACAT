@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AUPAAT</title>
+<title>ARACAT</title>
 <link rel="icon" type="image/png" href="src/main/res/mipmap-xxxhdpi/ic_launcher.png">
 <link rel="apple-touch-icon" href="src/main/res/mipmap-xxxhdpi/ic_launcher.png">
 <style>
@@ -38,14 +38,14 @@ dialog::backdrop{background:#0009}dialog nav{position:sticky;top:-18px;backgroun
 .event summary{padding:0}.event pre{max-height:320px;overflow:auto}
 #empty{text-align:center;margin:12vh auto 0}#empty h1{margin:0 0 6px;font-size:26px}
 #empty button{display:block;margin:20px auto;background:#233e39;color:#a1f4cf}
-#stop{color:#ffbaa6}#engine{max-width:38%;font-size:14px}
+#stop{color:#ffbaa6}#model{max-width:34%;font-size:14px}#harness{max-width:30%;font-size:14px}
 #via{display:block;color:#abb9c1;font-size:13px;margin:0 4px 6px}
 body{padding:0 10px}header{gap:6px}button{padding:9px 10px}#mode{padding:8px 4px;background:none}header strong{font-size:14px}footer{gap:6px;flex-wrap:wrap}
 body.preview{max-width:390px}
 .preview dialog{max-width:min(94vw,367px)}
 @media(min-width:481px){body.preview{box-shadow:0 0 0 1px #303a3f,0 0 0 100vmax #090d0f}}
 </style>
-<header><strong><img src="src/main/res/mipmap-xxxhdpi/ic_launcher.png" width="34" height="34" alt="">AUPAAT</strong><button id="library" hidden>会话</button><button id="new" hidden>＋ 新对话</button><button id="mode" hidden>断开</button></header>
+<header><strong><img src="src/main/res/mipmap-xxxhdpi/ic_launcher.png" width="34" height="34" alt="">ARACAT</strong><button id="library" hidden>会话</button><button id="new" hidden>＋ 新对话</button><button id="mode" hidden>断开</button></header>
 <div id="err" role="alert"></div>
 <form id="pair"><h1>连接电脑</h1><input id="key" type="password" placeholder="输入连接码" autocomplete="off" required><button id="link" class="primary">连接</button></form>
 <main hidden id="home">
@@ -53,22 +53,24 @@ body.preview{max-width:390px}
 <small id="folder"></small><button id="files">文件 ↓</button>
 <div id="timeline">
 <button id="older" hidden>加载更早的消息</button>
-<div id="empty"><h1>想一起做点什么？</h1><small>从新对话开始，或接着电脑上的聊天继续。</small><button id="resume">接续电脑 Codex 会话</button></div>
+<div id="empty"><h1>想一起做点什么？</h1><small>从新对话开始，或接着电脑上的聊天继续。</small><button id="resume">接续电脑会话</button></div>
 <div id="list"></div>
 <p id="pending" role="status"></p><div id="requests"></div>
 </div>
 <section id="compose"><small hidden id="via">自动接续同一会话 · 若由桌面 Codex 执行，将沿用电脑端权限，审批和停止在电脑处理。</small><textarea id="task" rows="2" maxlength="16000" placeholder="发消息给智能体" aria-label="消息"></textarea>
-<footer><select id="engine" aria-label="智能体"></select><small id="hint"></small><button id="stop" hidden>停止</button><button hidden id="steer">补充</button><button class="primary" id="send">发送 ↑</button></footer></section>
+<footer><select id="harness" aria-label="智能体"></select><select id="model" aria-label="大模型"></select><small id="hint"></small><button id="stop" hidden>停止</button><button hidden id="steer">补充</button><button class="primary" id="send">发送 ↑</button></footer></section>
 </main>
-<dialog id="picker"><nav><button id="recent">最近会话</button><button id="desktop">电脑 Codex</button><button id="close">关闭</button></nav><div id="notice"></div><div id="rows"></div><button id="more" hidden>加载更多</button></dialog>
+<dialog id="picker"><nav><button id="recent">最近会话</button><button id="desktop">电脑会话</button><button id="close">关闭</button></nav><div id="notice"></div><div id="rows"></div><button id="more" hidden>加载更多</button></dialog>
 <script>
 const $=id=>document.getElementById(id)
 const demo=location.protocol==='file:'
 if(demo||['127.0.0.1','localhost','[::1]'].includes(location.hostname)){
  document.body.classList.add('preview')
- document.title=demo?'AUPAAT · 离线演示':'AUPAAT · 手机界面测试'
+ document.title=demo?'ARACAT · 离线演示':'ARACAT · 手机界面测试'
 }
-let key='',jobs=[],lastRequests='',sessions=[],selection='',revision=-1,active,canSteer=false
+let key='',jobs=[],lastRequests='',sessions=[],selection='',revision=-1,active,canSteer=false,engines=[]
+let modelCatalog=[],modelSession='',modelChoiceDirty=false,modelEngine='',modelLoad=0
+const modelCatalogs=new Map()
 let generation=0,loading=false,sending=false,initialized=false,more,dialogVersion=0
 const drafts=new Map(),messages=new Map()
 function renderRequests(nativeJobs=[]){
@@ -171,23 +173,28 @@ function el(tag,cls,text){
 }
 const filePicker=document.createElement('dialog')
 document.body.append(filePicker)
+function downloadButton(f,sessionId){
+ const size=typeof f.size==='number'?' · '+(f.size===0?'0 字节（空文件）':Math.ceil(f.size/1024)+' KB'):''
+ const button=el('button','row','保存到手机 · '+f.name+size)
+ button.onclick=async()=>{
+   button.disabled=true
+   try{const {url}=await api('/files/ticket',{id:f.id,sessionId});const a=document.createElement('a');a.href=url;a.download=f.name;document.body.append(a);a.click();a.remove()}
+   catch(e){$('err').textContent=e.message}
+   finally{button.disabled=false}
+ }
+ return button
+}
 $('files').onclick=async()=>{
+ const sessionId=selection
  filePicker.replaceChildren()
- const close=el('button','','关闭');close.onclick=()=>filePicker.close();filePicker.append(close,el('p','','项目生成的文件 · 点击保存到手机'))
+ const close=el('button','','关闭');close.onclick=()=>filePicker.close();filePicker.append(close,el('p','','本会话交付文件与项目 outputs · 点击保存到手机'))
  filePicker.showModal()
  try{
    if(demo)throw Error('连接电脑后可下载生成的文件')
-   const {files}=await api('/files')
-   if(!files.length)filePicker.append(el('p','','暂无文件。请让智能体将文档保存到项目 outputs 文件夹后重新打开。'))
+   const {files}=await api('/files'+(sessionId?'?sessionId='+encodeURIComponent(sessionId):''))
+   if(!files.length)filePicker.append(el('p','','暂无可下载文件。DeepSeek 可通过文件卡片交付，也可将文件保存到项目 outputs 文件夹。'))
    for(const f of files){
-     const button=el('button','row',f.name+' · '+Math.ceil(f.size/1024)+' KB')
-     button.onclick=async()=>{
-       button.disabled=true
-       try{const {url}=await api('/files/ticket',{id:f.id});const a=document.createElement('a');a.href=url;a.download=f.name;document.body.append(a);a.click();a.remove()}
-       catch(e){$('err').textContent=e.message}
-       finally{button.disabled=false}
-     }
-     filePicker.append(button)
+     filePicker.append(downloadButton(f,sessionId))
    }
  }catch(e){filePicker.append(el('p','',e.message))}
 }
@@ -208,8 +215,51 @@ function controls(){
  $('stop').textContent=active?.desktopPending?'撤回':'停止'
  $('steer').hidden=!active||!canSteer
  $('steer').disabled=sending
- $('engine').disabled=!!selection||sending
+ $('model').disabled=sending
+ $('harness').disabled=!!selection||sending
+ $('model').hidden=!['Codex','DeepSeek Harness'].includes($('harness').value)
  $('task').placeholder=busy?'发送下一条消息，不打断当前任务':'发消息给智能体'
+}
+function syncModelChoice(s){
+ const engine=s?.engine||$('harness').value
+ if(modelEngine!==engine){loadModels(engine);return}
+ const id=engine+':'+(s?.id||'')
+ if(modelSession!==id){modelSession=id;modelChoiceDirty=false}
+ if(modelChoiceDirty)return
+ let value=s?.selectedModel||s?.model||''
+ if(!value&&!s){
+  try{value=localStorage.getItem('aupaat.model.'+engine)||''}catch{}
+ }
+ if(!value)value=modelCatalog.find(m=>m.default)?.id||modelCatalog[0]?.id||''
+ if(value&&![...$('model').options].some(o=>o.value===value)){
+  if(s)$('model').append(new Option('当前模型 · '+value,value))
+  else value=modelCatalog.find(m=>m.default)?.id||modelCatalog[0]?.id||''
+ }
+ $('model').value=value
+}
+async function loadModels(engine){
+ const seq=++modelLoad
+ modelEngine=engine;modelCatalog=[];modelChoiceDirty=false;modelSession=''
+ $('model').replaceChildren(new Option(engine+' 默认模型',''))
+ try{
+   const catalog=modelCatalogs.get(engine)||await api('/models?engine='+encodeURIComponent(engine))
+   modelCatalogs.set(engine,catalog)
+   if(seq!==modelLoad||$('harness').value!==engine)return
+   modelCatalog=catalog.models
+   const options=modelCatalog.map(m=>new Option((m.default?'★ ':'')+m.name,m.id))
+   if(!modelCatalog.some(m=>m.default))options.unshift(new Option(engine+' 默认模型',''))
+   $('model').replaceChildren(...options)
+ }catch(e){if(seq!==modelLoad)return;$('model').replaceChildren(new Option('模型列表不可用 · '+engine+' 默认模型',''))}
+ syncModelChoice(sessions.find(s=>s.id===selection))
+}
+$('model').onchange=()=>{
+ modelChoiceDirty=true
+ if(!selection)try{localStorage.setItem('aupaat.model.'+$('harness').value,$('model').value)}catch{}
+}
+$('harness').onchange=()=>{
+ if(!selection)try{localStorage.setItem('aracat.harness',$('harness').value)}catch{}
+ loadModels($('harness').value)
+ controls()
 }
 function render({session:s,jobs:next,canSteer:steer,nativeJobs=[],nativeEnabled},jump=false){
  const timeline=$('timeline'),list=$('list')
@@ -219,14 +269,16 @@ function render({session:s,jobs:next,canSteer:steer,nativeJobs=[],nativeEnabled}
  active=jobs.find(j=>j.desktopPending||['等待审批','运行中'].includes(j.state))
  canSteer=steer
  $('title').textContent=s?.title||'新对话'
- $('folder').textContent=[s?.model,s?.cwd].filter(Boolean).join(' · ')
- $('refresh').hidden=!s?.threadId
- $('via').hidden=!s?.threadId
+ if(s)$('harness').value=s.engine
+ else if(!$('harness').value&&engines.length)$('harness').value=engines[0]
+ $('folder').textContent=[s?.engine==='DeepSeek Harness'?'DeepSeek Harness':s?.model,s?.cwd].filter(Boolean).join(' · ')
+ $('refresh').hidden=!s?.threadId&&!s?.deepseekSessionId
+ $('via').hidden=!s?.threadId&&s?.engine!=='DeepSeek Harness'
  $('older').hidden=!s?.historyCursor
  $('empty').hidden=jobs.length>0
- $('via').textContent=s?.syncError?'同步失败 · '+s.syncError:nativeEnabled?'原生审批需要 Codex 信任钩子并保持本页打开。未转发的申请及停止操作在电脑处理。':'自动接续同一会话 · 若由桌面 Codex 执行，将沿用电脑端权限，审批和停止在电脑处理。'
- $('hint').textContent=demo?'离线演示':active?.state||(s?.desktopBusy?'电脑端运行中':s?.unconfirmed?'等待电脑确认':s?.legacy?'旧记录 · 续聊将新建会话':'● 已连接')
- if(s)$('engine').value=s.engine
+ $('via').textContent=s?.syncError?'同步失败 · '+s.syncError:s?.engine==='DeepSeek Harness'?'连接 DeepSeek 桌面同一会话 · 未支持的交互请在电脑处理。':nativeEnabled?'原生审批需要 Codex 信任钩子并保持本页打开。未转发的申请及停止操作在电脑处理。':'自动接续同一会话 · 若由桌面 Codex 执行，将沿用电脑端权限，审批和停止在电脑处理。'
+ $('hint').textContent=demo?'离线演示':active?.state||(s?.desktopBusy?'电脑端运行中':s?.unconfirmed?'等待电脑确认':s?.legacy?'旧记录 · 续聊将新建会话':s?.deepseekHistoryTruncated?'已载入最近消息 · 更早记录请在电脑查看':'● 已连接')
+ syncModelChoice(s)
  controls()
  list.replaceChildren()
  for(const j of jobs){
@@ -236,6 +288,11 @@ function render({session:s,jobs:next,canSteer:steer,nativeJobs=[],nativeEnabled}
    for(const i of j.items||[]){
      if(i.type==='userMessage'){
        if(users++)list.append(el('div','user',i.content.map(c=>c.text).join('\n')))
+     }else if(i.type==='fileDelivery'){
+       for(const file of i.files||[]){
+         list.append(downloadButton(file,j.sessionId))
+         if(file.description)list.append(el('small','',file.description))
+       }
      }else if(i.type==='agentMessage'){
        if(i.text){list.append(bubble(i.text));answered=true}
      }else{
@@ -298,9 +355,14 @@ async function sync(force=false){
      $('pair').hidden=true
      for(const id of ['home','mode','new','library'])$(id).hidden=false
      $('key').value=''
-     $('engine').replaceChildren(...data.engines.map(e=>new Option(e,e)))
-     $('resume').hidden=$('desktop').hidden=!data.engines.includes('Codex')
+     engines=data.engines
+     $('harness').replaceChildren(...engines.map(engine=>new Option(engine,engine)))
+     let savedHarness=''
+     try{savedHarness=localStorage.getItem('aracat.harness')||''}catch{}
+     $('harness').value=engines.includes(savedHarness)?savedHarness:engines[0]
+     $('resume').hidden=$('desktop').hidden=!engines.some(e=>['Codex','DeepSeek Harness'].includes(e))
      try{selection=sessionStorage.getItem('aupaat.selected')??sessions[0]?.id??''}catch{}
+
    }
    const s=sessions.find(s=>s.id===selection)
    if(!s)selection=''
@@ -340,17 +402,18 @@ async function desktop(cursor){
  $('more').hidden=true
  $('notice').textContent='正在读取电脑会话…'
  try{
-   const data=await api('/desktop'+(cursor?'?cursor='+encodeURIComponent(cursor):''))
+   const engine=$('harness').value||engines[0]
+   const data=await api('/desktop?engine='+encodeURIComponent(engine)+(cursor?'&cursor='+encodeURIComponent(cursor):''))
    if(version!==dialogVersion)return
    $('notice').textContent=data.threads.length?'选择会话查看进度，后续消息会排队执行。':'暂无可接续的会话'
    more=data.nextCursor
    $('more').hidden=!more
    for(const s of data.threads)row(s,async()=>{
-     const local=sessions.find(x=>x.threadId===s.id)
+     const local=sessions.find(x=>x.engine===engine&&(x.threadId===s.id||x.deepseekSessionId===s.id))
      if(local)return choose(local.id)
      $('notice').textContent='正在同步消息…'
      try{
-       const result=await api('/desktop',{threadId:s.id})
+       const result=await api('/desktop',{threadId:s.id,engine})
        if(version===dialogVersion)choose(result.session.id)
      }catch(e){$('notice').textContent=e.message}
    })
@@ -382,12 +445,15 @@ let retry
 $('send').onclick=()=>submitMessage(false)
 $('steer').onclick=()=>submitMessage(true)
 async function submitMessage(steering){
- const prompt=$('task').value.trim(),engine=$('engine').value,id=selection
+ const session=sessions.find(s=>s.id===selection)
+ const prompt=$('task').value.trim(),id=selection
+ const engine=session?.engine||$('harness').value||engines[0]||'Codex'
+ const model=$('model').value
  if(!prompt||sending||steering&&!canSteer)return
  if(demo){
    const sid=id||String(Date.now())
-   if(!id)sessions.unshift({id:sid,title:prompt,engine})
-   sample.push({sessionId:sid,prompt,answer:'演示消息已收到。连接电脑后可查看真实回复。',createdAt:Date.now(),state:'已完成',engine})
+   if(!id)sessions.unshift({id:sid,title:prompt,engine,...(model?{selectedModel:model}:{})})
+   sample.push({sessionId:sid,prompt,answer:'演示消息已收到。连接电脑后可查看真实回复。',createdAt:Date.now(),state:'已完成',engine,...(model?{model}:{})})
    $('task').value=''
    choose(sid)
    return
@@ -395,9 +461,9 @@ async function submitMessage(steering){
  sending=true
  controls()
  $('err').textContent=''
- if(!retry||retry.prompt!==prompt||retry.id!==id||retry.engine!==engine)retry={prompt,id,engine,messageId:crypto.randomUUID()}
+ if(!retry||retry.prompt!==prompt||retry.id!==id||retry.engine!==engine||retry.model!==model)retry={prompt,id,engine,model,messageId:crypto.randomUUID()}
  try{
-   const result=await api(id?'/sessions/'+id+'/messages':'/jobs',{...retry,expectedJob:steering?active?.id:undefined,shared:true})
+   const result=await api(id?'/sessions/'+id+'/messages':'/jobs',{...retry,model:!steering&&model?model:undefined,expectedJob:steering?active?.id:undefined,shared:true})
    retry=null
    messages.delete(id)
    if(selection===id){
@@ -419,8 +485,10 @@ const sample=[]
 if(demo){
  $('pair').hidden=true
  for(const id of ['home','mode','new','library'])$(id).hidden=false
+ engines=['Codex']
+ $('harness').append(new Option('Codex','Codex'))
  $('desktop').hidden=$('resume').hidden=true
- $('engine').append(new Option('Codex','Codex'),new Option('Ollama','Ollama'))
+ $('model').append(new Option('连接后读取模型',''))
  choose('')
 }else{
  setInterval(()=>{if(!document.hidden)sync()},800)

@@ -1,0 +1,21 @@
+{
+  "name": "aracat-deepseek-bridge",
+  "version": "0.2.0",
+  "type": "module",
+  "description": "Connect ARACAT to this DeepSeek Harness desktop Host",
+  "exports": {
+    ".": "./index.mjs",
+    "./workspace": "./workspace.mjs"
+  },
+  "files": [
+    "index.mjs",
+    "cordis.patch.yml",
+    "README.md",
+    "workspace.mjs"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}
